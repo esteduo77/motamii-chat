@@ -35,3 +35,5 @@ button:disabled{opacity:.55;cursor:not-allowed}
 #back-thread{width:auto}
 #thread-name{margin:0}
 @media(min-width:651px){#messages{height:45vh;min-height:320px}}
+
+.initial-avatar{overflow:hidden}.initial-avatar img{width:100%;height:100%;object-fit:cover}
