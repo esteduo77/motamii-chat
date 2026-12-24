@@ -9,6 +9,9 @@ function showSection(section) {
   direct.setAttribute("aria-pressed", String(isDirect));
   spaces.setAttribute("aria-pressed", String(!isDirect));
   heading.textContent = isDirect ? "Messages privés" : "Espaces";
+  document.getElementById("requests").hidden = !isDirect;
+  document.getElementById("contact-form").hidden = true;
+  if (!isDirect && document.getElementById("thread")) closeThread();
   empty.textContent = isDirect ? "Aucune conversation à afficher pour le moment." : "Aucun espace à afficher pour le moment.";
 }
 direct.addEventListener("click", () => showSection("direct"));
@@ -93,6 +96,7 @@ let requestsVersion = 0;
 async function loadRequests() {
   const version = ++requestsVersion;
   requests.replaceChildren();
+  empty.hidden = false;
   if (!currentUser || !client) return;
   const { data, error } = await client.rpc("chat_list_requests");
   if (version !== requestsVersion) return;
@@ -100,13 +104,21 @@ async function loadRequests() {
     requests.textContent = "Impossible de charger les demandes. Vérifie la migration Supabase.";
     return;
   }
+  empty.hidden = Boolean(data?.length);
   for (const r of data || []) {
     const item = document.createElement("article");
     const label = document.createElement("p");
     const incoming = r.recipient_id === currentUser.id;
     const state = {pending: incoming ? "Demande reçue" : "En attente", accepted: "Discussion acceptée", declined: "Demande refusée"}[r.state];
     label.textContent = r.other_name + " — " + state;
-    item.append(label);
+    const avatar = document.createElement("span");
+    avatar.className = "initial-avatar";
+    avatar.textContent = (r.other_name || "?").trim().slice(0, 1).toUpperCase();
+    avatar.setAttribute("aria-hidden", "true");
+    const details = document.createElement("div");
+    details.className = "request-details";
+    details.append(label);
+    item.append(avatar, details);
     if (incoming && r.state === "pending") {
       for (const [label, accept] of [["Accepter", true], ["Refuser", false]]) {
         const button = document.createElement("button");
@@ -121,7 +133,7 @@ async function loadRequests() {
           }
           void loadRequests();
         });
-        item.append(button);
+        details.append(button);
       }
     }
     if (r.state === "accepted") {
@@ -129,11 +141,24 @@ async function loadRequests() {
       open.type = "button";
       open.textContent = "Ouvrir la discussion";
       open.addEventListener("click", () => openThread(r));
-      item.append(open);
+      const preview = document.createElement("p");
+      preview.className = "preview";
+      preview.textContent = "Aucun message pour le moment.";
+      details.append(preview, open);
+      void client.from("chat_messages").select("body").eq("request_id", r.id)
+        .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1)
+        .then(({data: rows, error}) => {
+          if (version !== requestsVersion || error || !rows?.length) return;
+          preview.textContent = rows[0].body;
+        });
     }
     requests.append(item);
   }
 }
+document.getElementById("back-thread").addEventListener("click", () => {
+  closeThread();
+  void loadRequests();
+});
 const thread = document.getElementById("thread");
 const threadName = document.getElementById("thread-name");
 const messages = document.getElementById("messages");
@@ -149,6 +174,7 @@ function closeThread() {
   clearInterval(poll);
   poll = null;
   thread.hidden = true;
+  requests.hidden = false;
   messages.replaceChildren();
   sendForm.reset();
   threadStatus.textContent = "";
@@ -158,6 +184,8 @@ function openThread(r) {
   activeThread = r.id;
   threadName.textContent = r.other_name;
   thread.hidden = false;
+  requests.hidden = true;
+  contactForm.hidden = true;
   void loadMessages();
   poll = setInterval(() => { void loadMessages(); }, 5000);
 }
