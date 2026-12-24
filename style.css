@@ -6,3 +6,7 @@
 #login input{display:block;width:100%;padding:10px;border:1px solid #bcaeb0;border-radius:8px;font:inherit}
 #login button{background:#b91c32;color:white;text-align:center}
 #status:empty{display:none}
+
+#profile{max-width:380px;margin:12px 0}
+#share-code{display:block;width:100%;padding:10px;border:1px solid #bcaeb0;border-radius:8px;font:inherit}
+#display-name{font-weight:700}
