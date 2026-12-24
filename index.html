@@ -43,7 +43,16 @@
 <h2 id="heading">Messages privés</h2>
 <p id="empty">Aucune conversation à afficher pour le moment.</p>
 <div id="requests"></div>
-<p class="notice">L’envoi de messages sera activé à une prochaine étape.</p>
+<section id="thread" hidden>
+<h3 id="thread-name"></h3>
+<div id="messages" role="log" aria-live="polite"></div>
+<form id="send-form">
+<label for="message-body">Ton message</label>
+<textarea id="message-body" maxlength="4000" required rows="3"></textarea>
+<button type="submit">Envoyer</button>
+</form>
+<p id="thread-status" role="status"></p>
+</section>
 </section>
 </main>
 <script type="module" src="app.js"></script>
