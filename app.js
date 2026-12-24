@@ -68,7 +68,7 @@ newChat.addEventListener("click", () => {
   contactStatus.textContent = "";
   if (!contactForm.hidden) contactCode.focus();
 });
-contactForm.addEventListener("submit", event => {
+contactForm.addEventListener("submit", async event => {
   event.preventDefault();
   const code = contactCode.value.trim().toLowerCase();
   if (!currentUser) return;
@@ -77,11 +77,59 @@ contactForm.addEventListener("submit", event => {
   } else if (code === shareCode.value.toLowerCase()) {
     contactStatus.textContent = "C’est ton propre code.";
   } else {
-    contactStatus.textContent = "Code valide. La recherche de correspondants n’est pas encore activée.";
+    const userId = currentUser.id;
+    const { data, error } = await client.rpc("chat_request_by_code", { code });
+    if (currentUser?.id !== userId) return;
+    contactStatus.textContent = error ? "Demandes indisponibles. Vérifie la configuration Supabase." : ({
+      sent: "Demande envoyée.", not_found: "Compte introuvable.",
+      self: "C’est ton propre code.", incoming: "Une demande de ce compte existe déjà.",
+      exists: "Une demande a déjà été enregistrée."
+    }[data] || "Demande indisponible.");
+    void loadRequests();
   }
 });
+const requests = document.getElementById("requests");
+let requestsVersion = 0;
+async function loadRequests() {
+  const version = ++requestsVersion;
+  requests.replaceChildren();
+  if (!currentUser || !client) return;
+  const { data, error } = await client.rpc("chat_list_requests");
+  if (version !== requestsVersion) return;
+  if (error) {
+    requests.textContent = "Impossible de charger les demandes. Vérifie la migration Supabase.";
+    return;
+  }
+  for (const r of data || []) {
+    const item = document.createElement("article");
+    const label = document.createElement("p");
+    const incoming = r.recipient_id === currentUser.id;
+    const state = {pending: incoming ? "Demande reçue" : "En attente", accepted: "Discussion acceptée", declined: "Demande refusée"}[r.state];
+    label.textContent = r.other_name + " — " + state;
+    item.append(label);
+    if (incoming && r.state === "pending") {
+      for (const [label, accept] of [["Accepter", true], ["Refuser", false]]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.addEventListener("click", async () => {
+          item.querySelectorAll("button").forEach(b => b.disabled = true);
+          const { data: ok, error } = await client.rpc("chat_answer_request", { request_id: r.id, accept_request: accept });
+          if (error || !ok) {
+            requests.textContent = "Impossible de traiter la demande.";
+            return;
+          }
+          void loadRequests();
+        });
+        item.append(button);
+      }
+    }
+    requests.append(item);
+  }
+}
 function renderUser(user) {
   currentUser = user;
+  setTimeout(() => { void loadRequests(); }, 0);
   newChat.disabled = !user;
   if (!user) {
     contactForm.hidden = true;
