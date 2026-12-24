@@ -58,7 +58,36 @@ copyCode.addEventListener("click", async () => {
     status.textContent = "Sélectionne et copie le code.";
   }
 });
+const newChat = document.getElementById("new-chat");
+const contactForm = document.getElementById("contact-form");
+const contactCode = document.getElementById("contact-code");
+const contactStatus = document.getElementById("contact-status");
+let currentUser = null;
+newChat.addEventListener("click", () => {
+  contactForm.hidden = !contactForm.hidden;
+  contactStatus.textContent = "";
+  if (!contactForm.hidden) contactCode.focus();
+});
+contactForm.addEventListener("submit", event => {
+  event.preventDefault();
+  const code = contactCode.value.trim().toLowerCase();
+  if (!currentUser) return;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(code)) {
+    contactStatus.textContent = "Le format du code est incorrect.";
+  } else if (code === shareCode.value.toLowerCase()) {
+    contactStatus.textContent = "C’est ton propre code.";
+  } else {
+    contactStatus.textContent = "Code valide. La recherche de correspondants n’est pas encore activée.";
+  }
+});
 function renderUser(user) {
+  currentUser = user;
+  newChat.disabled = !user;
+  if (!user) {
+    contactForm.hidden = true;
+    contactForm.reset();
+    contactStatus.textContent = "";
+  }
   status.textContent = "";
   void loadProfile(user);
   form.hidden = Boolean(user);
