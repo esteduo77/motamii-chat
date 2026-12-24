@@ -15,3 +15,11 @@ button:disabled{opacity:.55;cursor:not-allowed}
 #contact-form{max-width:460px;margin-bottom:24px;padding:20px;background:white;border:1px solid #efdddd;border-radius:14px}
 #contact-code{display:block;width:100%;margin:8px 0;padding:12px;border:1px solid #bcaeb0;border-radius:8px;font:inherit}
 #contact-status{color:#67595a}
+
+#thread{margin-top:20px;max-width:680px}
+#messages{height:320px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #efdddd;border-radius:12px}
+.message{align-self:flex-start;max-width:85%;background:#f1eeee;border-radius:14px;padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.message.mine{align-self:flex-end;background:#ffe0e0}
+.message small{display:block;font-size:.75rem;color:#67595a;margin-top:5px}
+#message-body{display:block;width:100%;font:inherit;margin:8px 0;padding:10px;border:1px solid #bcaeb0;border-radius:8px}
+#requests article{margin:10px 0;padding:12px;border:1px solid #efdddd;border-radius:10px}
