@@ -25,7 +25,42 @@ const client = url && key ? createClient(url, key, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 }) : null;
 
+const profile = document.getElementById("profile");
+const displayName = document.getElementById("display-name");
+const shareCode = document.getElementById("share-code");
+const copyCode = document.getElementById("copy-code");
+let profileRequest = 0;
+async function loadProfile(user) {
+  const request = ++profileRequest;
+  profile.hidden = true;
+  shareCode.value = "";
+  displayName.textContent = "";
+  if (!user || !client) return;
+  const { data, error } = await client.from("motamii_profiles")
+    .select("display_name,share_code").eq("user_id", user.id).maybeSingle();
+  if (request !== profileRequest) return;
+  if (error || !data) {
+    status.textContent = "Profil Motamii indisponible.";
+    return;
+  }
+  displayName.textContent = data.display_name || "Compte Motamii";
+  shareCode.value = data.share_code || "";
+  copyCode.disabled = !shareCode.value;
+  profile.hidden = false;
+}
+copyCode.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(shareCode.value);
+    status.textContent = "Code copié.";
+  } catch {
+    shareCode.focus();
+    shareCode.select();
+    status.textContent = "Sélectionne et copie le code.";
+  }
+});
 function renderUser(user) {
+  status.textContent = "";
+  void loadProfile(user);
   form.hidden = Boolean(user);
   identity.hidden = !user;
   logout.hidden = !user;
