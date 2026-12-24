@@ -8,6 +8,17 @@
 </head>
 <body>
 <header><strong class="brand">Motamii</strong><span>Chat</span></header>
+<section id="account">
+<form id="login">
+<h2>Connexion Motamii</h2>
+<label>E-mail <input type="email" name="email" autocomplete="username" required></label>
+<label>Mot de passe <input type="password" name="password" autocomplete="current-password" required></label>
+<button type="submit">Se connecter</button>
+</form>
+<p id="identity" hidden></p>
+<button id="logout" type="button" hidden>Se déconnecter</button>
+<p id="status" role="status"></p>
+</section>
 <main class="layout">
 <aside>
 <h1>Discussions</h1>
@@ -17,9 +28,9 @@
 <section aria-live="polite">
 <h2 id="heading">Messages privés</h2>
 <p id="empty">Aucune conversation à afficher pour le moment.</p>
-<p class="notice">Interface initiale : la connexion au compte et la messagerie ne sont pas encore activées.</p>
+<p class="notice">La messagerie n’est pas encore activée.</p>
 </section>
 </main>
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
