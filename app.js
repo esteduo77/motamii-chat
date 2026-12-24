@@ -92,10 +92,50 @@ contactForm.addEventListener("submit", async event => {
   }
 });
 const requests = document.getElementById("requests");
+const bell = document.getElementById("notifications-toggle");
+const panel = document.getElementById("notifications-panel");
+const notificationList = document.getElementById("notifications-list");
+const notificationCount = document.getElementById("notifications-count");
+bell.addEventListener("click", () => {
+  panel.hidden = !panel.hidden;
+  bell.setAttribute("aria-expanded", String(!panel.hidden));
+});
+function renderNotifications(rows, counts) {
+  notificationList.replaceChildren();
+  let total = 0;
+  for (const r of rows) {
+    const pending = r.state === "pending" && r.recipient_id === currentUser?.id;
+    const unread = r.state === "accepted" ? (counts.get(r.id) || 0) : 0;
+    if (!pending && !unread) continue;
+    total += pending ? 1 : unread;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = pending ? "Demande de " + r.other_name :
+      r.other_name + " — " + unread + " message(s) non lu(s)";
+    button.addEventListener("click", () => {
+      panel.hidden = true;
+      bell.setAttribute("aria-expanded", "false");
+      direct.click();
+      if (r.state === "accepted") openThread(r);
+      else {
+        closeThread();
+        void loadRequests();
+      }
+    });
+    notificationList.append(button);
+  }
+  notificationCount.textContent = total ? String(total) : "";
+  if (!total) notificationList.textContent = "Aucune notification.";
+}
 let requestsVersion = 0;
 async function loadRequests() {
   const version = ++requestsVersion;
   requests.replaceChildren();
+  if (!currentUser) {
+    renderNotifications([], new Map());
+    panel.hidden = true;
+    bell.setAttribute("aria-expanded", "false");
+  }
   empty.hidden = false;
   if (!currentUser || !client) return;
   const [{ data, error }, unread] = await Promise.all([
@@ -107,6 +147,7 @@ async function loadRequests() {
     requests.textContent = "Impossible de charger les demandes. Vérifie la migration Supabase.";
     return;
   }
+  renderNotifications(data || [], counts);
   empty.hidden = Boolean(data?.length);
   for (const r of data || []) {
     const item = document.createElement("article");
@@ -256,7 +297,7 @@ function renderUser(user) {
   currentUser = user;
   clearInterval(listPoll);
   listPoll = user ? setInterval(() => {
-    if (!activeThread && direct.getAttribute("aria-pressed") === "true" && contactForm.hidden) void loadRequests();
+    void loadRequests();
   }, 15000) : null;
   setTimeout(() => { void loadRequests(); }, 0);
   newChat.disabled = !user;
