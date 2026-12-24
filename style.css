@@ -37,3 +37,9 @@ button:disabled{opacity:.55;cursor:not-allowed}
 @media(min-width:651px){#messages{height:45vh;min-height:320px}}
 
 .initial-avatar{overflow:hidden}.initial-avatar img{width:100%;height:100%;object-fit:cover}
+
+#notifications-panel{padding:12px;background:#fff7f7;border:1px solid #efdddd;border-radius:12px;margin:8px 0}
+#notifications-panel h2{font-size:1rem;margin:0 0 8px}
+#notifications-list{font-size:.9rem}
+#notifications-list button{background:white;border:1px solid #efdddd;padding:10px}
+#notifications-count:not(:empty),.unread-badge{background:#b91c32;color:white;border-radius:20px;padding:2px 8px;font-size:.8rem}
