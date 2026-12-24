@@ -23,3 +23,15 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .message small{display:block;font-size:.75rem;color:#67595a;margin-top:5px}
 #message-body{display:block;width:100%;font:inherit;margin:8px 0;padding:10px;border:1px solid #bcaeb0;border-radius:8px}
 #requests article{margin:10px 0;padding:12px;border:1px solid #efdddd;border-radius:10px}
+
+#requests article{display:flex;align-items:flex-start;gap:14px;background:white}
+.initial-avatar{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#ffe0e0;color:#8f1830;font-weight:700}
+.request-details{flex:1;min-width:0}
+.request-details p{margin:0 0 6px}
+.preview{color:#67595a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.request-details button{width:auto;padding:8px 12px;display:inline-block;margin:4px 6px 0 0}
+#thread{padding:0;margin-top:12px}
+.thread-header{display:flex;align-items:center;gap:12px}
+#back-thread{width:auto}
+#thread-name{margin:0}
+@media(min-width:651px){#messages{height:45vh;min-height:320px}}
