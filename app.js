@@ -124,10 +124,82 @@ async function loadRequests() {
         item.append(button);
       }
     }
+    if (r.state === "accepted") {
+      const open = document.createElement("button");
+      open.type = "button";
+      open.textContent = "Ouvrir la discussion";
+      open.addEventListener("click", () => openThread(r));
+      item.append(open);
+    }
     requests.append(item);
   }
 }
+const thread = document.getElementById("thread");
+const threadName = document.getElementById("thread-name");
+const messages = document.getElementById("messages");
+const sendForm = document.getElementById("send-form");
+const messageBody = document.getElementById("message-body");
+const threadStatus = document.getElementById("thread-status");
+let activeThread = null;
+let threadVersion = 0;
+let poll = null;
+function closeThread() {
+  activeThread = null;
+  ++threadVersion;
+  clearInterval(poll);
+  poll = null;
+  thread.hidden = true;
+  messages.replaceChildren();
+  sendForm.reset();
+  threadStatus.textContent = "";
+}
+function openThread(r) {
+  closeThread();
+  activeThread = r.id;
+  threadName.textContent = r.other_name;
+  thread.hidden = false;
+  void loadMessages();
+  poll = setInterval(() => { void loadMessages(); }, 5000);
+}
+async function loadMessages() {
+  const id = activeThread;
+  const version = ++threadVersion;
+  if (!id || !currentUser) return;
+  const { data, error } = await client.from("chat_messages")
+    .select("id,sender_id,body,created_at").eq("request_id", id)
+    .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(100);
+  if (version !== threadVersion || activeThread !== id) return;
+  if (error) { threadStatus.textContent = "Historique indisponible."; return; }
+  const wasBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 40;
+  const nodes = (data || []).slice().reverse().map(m => {
+    const p = document.createElement("p");
+    p.className = m.sender_id === currentUser.id ? "message mine" : "message";
+    p.textContent = m.body;
+    const time = document.createElement("small");
+    time.textContent = new Date(m.created_at).toLocaleString("fr-FR");
+    p.append(time);
+    return p;
+  });
+  messages.replaceChildren(...nodes);
+  if (wasBottom) messages.scrollTop = messages.scrollHeight;
+}
+sendForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const id = activeThread, user = currentUser, body = messageBody.value.trim();
+  if (!id || !user || !body) return;
+  const button = sendForm.querySelector("button");
+  button.disabled = true;
+  threadStatus.textContent = "";
+  try {
+    const { error } = await client.from("chat_messages").insert({ request_id: id, sender_id: user.id, body });
+    if (activeThread !== id || currentUser?.id !== user.id) return;
+    if (error) { threadStatus.textContent = "Envoi impossible."; return; }
+    messageBody.value = "";
+    void loadMessages();
+  } finally { button.disabled = false; }
+});
 function renderUser(user) {
+  if (currentUser?.id !== user?.id) closeThread();
   currentUser = user;
   setTimeout(() => { void loadRequests(); }, 0);
   newChat.disabled = !user;
