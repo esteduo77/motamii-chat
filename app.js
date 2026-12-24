@@ -98,7 +98,10 @@ async function loadRequests() {
   requests.replaceChildren();
   empty.hidden = false;
   if (!currentUser || !client) return;
-  const { data, error } = await client.rpc("chat_list_contacts");
+  const [{ data, error }, unread] = await Promise.all([
+    client.rpc("chat_list_contacts"), client.rpc("chat_unread_counts")
+  ]);
+  const counts = new Map((unread.data || []).map(row => [row.request_id, Number(row.unread_count)]));
   if (version !== requestsVersion) return;
   if (error) {
     requests.textContent = "Impossible de charger les demandes. Vérifie la migration Supabase.";
@@ -155,6 +158,13 @@ async function loadRequests() {
       const preview = document.createElement("p");
       preview.className = "preview";
       preview.textContent = "Aucun message pour le moment.";
+      const count = counts.get(r.id) || 0;
+      if (count > 0) {
+        const badge = document.createElement("strong");
+        badge.className = "unread-badge";
+        badge.textContent = ` · ${count} non lu${count > 1 ? "s" : ""}`;
+        label.append(badge);
+      }
       details.append(preview, open);
       void client.from("chat_messages").select("body").eq("request_id", r.id)
         .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1)
@@ -220,6 +230,9 @@ async function loadMessages() {
     return p;
   });
   messages.replaceChildren(...nodes);
+  if (data?.length) {
+    await client.rpc("chat_mark_read", { p_request_id: id, p_message_id: data[0].id });
+  }
   if (wasBottom) messages.scrollTop = messages.scrollHeight;
 }
 sendForm.addEventListener("submit", async event => {
