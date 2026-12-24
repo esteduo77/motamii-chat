@@ -42,9 +42,9 @@
 </form>
 <h2 id="heading">Messages privés</h2>
 <p id="empty">Aucune conversation à afficher pour le moment.</p>
-<div id="requests"></div>
+<div id="requests" aria-label="Liste des discussions"></div>
 <section id="thread" hidden>
-<h3 id="thread-name"></h3>
+<div class="thread-header"><button id="back-thread" type="button">← Discussions</button><h3 id="thread-name"></h3></div>
 <div id="messages" role="log" aria-live="polite"></div>
 <form id="send-form">
 <label for="message-body">Ton message</label>
