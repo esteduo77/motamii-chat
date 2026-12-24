@@ -28,6 +28,11 @@
 <main class="layout">
 <aside>
 <h1>Discussions</h1>
+<button id="notifications-toggle" type="button" aria-expanded="false" aria-controls="notifications-panel">🔔 Notifications <span id="notifications-count"></span></button>
+<section id="notifications-panel" hidden aria-label="Notifications">
+<h2>Notifications</h2>
+<div id="notifications-list"></div>
+</section>
 <button id="new-chat" type="button" disabled>Nouvelle discussion</button>
 <button id="direct" type="button">Messages privés</button>
 <button id="spaces" type="button">Espaces</button>
