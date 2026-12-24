@@ -28,10 +28,18 @@
 <main class="layout">
 <aside>
 <h1>Discussions</h1>
+<button id="new-chat" type="button" disabled>Nouvelle discussion</button>
 <button id="direct" type="button">Messages privés</button>
 <button id="spaces" type="button">Espaces</button>
 </aside>
 <section aria-live="polite">
+<form id="contact-form" hidden>
+<h2>Ajouter un correspondant</h2>
+<label for="contact-code">Code de partage Motamii</label>
+<input id="contact-code" required placeholder="Code UUID du correspondant" autocomplete="off">
+<button type="submit">Rechercher</button>
+<p id="contact-status" role="status"></p>
+</form>
 <h2 id="heading">Messages privés</h2>
 <p id="empty">Aucune conversation à afficher pour le moment.</p>
 <p class="notice">La messagerie n’est pas encore activée.</p>
