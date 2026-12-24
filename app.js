@@ -98,7 +98,7 @@ async function loadRequests() {
   requests.replaceChildren();
   empty.hidden = false;
   if (!currentUser || !client) return;
-  const { data, error } = await client.rpc("chat_list_requests");
+  const { data, error } = await client.rpc("chat_list_contacts");
   if (version !== requestsVersion) return;
   if (error) {
     requests.textContent = "Impossible de charger les demandes. Vérifie la migration Supabase.";
@@ -115,6 +115,17 @@ async function loadRequests() {
     avatar.className = "initial-avatar";
     avatar.textContent = (r.other_name || "?").trim().slice(0, 1).toUpperCase();
     avatar.setAttribute("aria-hidden", "true");
+    if (r.other_avatar) {
+      try {
+        const url = new URL(r.other_avatar);
+        if (url.protocol === "https:") {
+          const image = document.createElement("img");
+          image.alt = "";
+          image.src = url.href;
+          image.addEventListener("load", () => avatar.replaceChildren(image), { once: true });
+        }
+      } catch { /* Conserver l'initiale si l'URL est invalide. */ }
+    }
     const details = document.createElement("div");
     details.className = "request-details";
     details.append(label);
@@ -226,9 +237,14 @@ sendForm.addEventListener("submit", async event => {
     void loadMessages();
   } finally { button.disabled = false; }
 });
+let listPoll = null;
 function renderUser(user) {
   if (currentUser?.id !== user?.id) closeThread();
   currentUser = user;
+  clearInterval(listPoll);
+  listPoll = user ? setInterval(() => {
+    if (!activeThread && direct.getAttribute("aria-pressed") === "true" && contactForm.hidden) void loadRequests();
+  }, 15000) : null;
   setTimeout(() => { void loadRequests(); }, 0);
   newChat.disabled = !user;
   if (!user) {
