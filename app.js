@@ -396,6 +396,10 @@ async function loadSpaces() {
   const version = ++spaceVersion;
   stopSpacePoll();
   spaceList.replaceChildren();
+  const invites = document.createElement("section");
+  invites.id = "space-invitations";
+  spaceList.append(invites);
+  void loadSpaceInvitations(invites);
   spaceDetail.replaceChildren();
   selectedSpace = null;
   if (!client || !currentUser) { spaceStatus.textContent = "Connecte-toi pour voir tes espaces."; return; }
@@ -446,25 +450,46 @@ async function openSpace(space) {
       });
       li.append(role);
     }
+    if (member.role !== "owner" && member.user_id !== currentUser?.id && (me?.role === "owner" || (me?.role === "admin" && member.role === "member"))) {
+      const remove = document.createElement("button");
+      remove.textContent = "Retirer";
+      remove.addEventListener("click", async () => {
+        if (!confirm("Retirer ce membre de l’espace ?")) return;
+        const {data,error} = await client.rpc("chat_remove_space_member",{p_space:space.id,p_user:member.user_id});
+        if (error || !data) spaceStatus.textContent = "Retrait impossible."; else void openSpace(space);
+      });
+      li.append(remove);
+    }
     list.append(li);
   }
   spaceDetail.append(list);
+  if (me && me.role !== "owner") {
+    const leave = document.createElement("button");
+    leave.textContent = "Quitter cet espace";
+    leave.addEventListener("click", async () => {
+      if (!confirm("Quitter cet espace ?")) return;
+      const {data,error} = await client.rpc("chat_remove_space_member",{p_space:space.id,p_user:currentUser.id});
+      if (error || !data) spaceStatus.textContent = "Impossible de quitter cet espace.";
+      else { void loadSpaces(); void refreshSpaceNotifications(); }
+    });
+    spaceDetail.append(leave);
+  }
   startSpaceMessages(space);
   if (me && ["owner","admin"].includes(me.role)) {
     const form = document.createElement("form");
     const label = document.createElement("label");
-    label.textContent = "Code Motamii du membre à ajouter";
+    label.textContent = "Code Motamii de la personne à inviter";
     const input = document.createElement("input");
     input.required = true; input.placeholder = "Code de partage";
     label.append(input);
     const button = document.createElement("button");
-    button.textContent = "Ajouter le membre";
+    button.textContent = "Envoyer une invitation";
     form.append(label, button);
     form.addEventListener("submit", async e => {
       e.preventDefault();
       const {data: ok, error} = await client.rpc("chat_add_space_member", {p_space:space.id,p_code:input.value.trim()});
-      if (error || !ok) spaceStatus.textContent = "Ajout impossible ou compte introuvable.";
-      else { spaceStatus.textContent = "Membre ajouté."; void openSpace(space); }
+      if (error || !ok) spaceStatus.textContent = "Invitation impossible : compte introuvable, déjà membre ou déjà invité.";
+      else { spaceStatus.textContent = "Invitation envoyée."; void openSpace(space); }
     });
     spaceDetail.append(form);
   }
@@ -482,6 +507,7 @@ spaceForm.addEventListener("submit", async e => {
 
 let spaceNotificationVersion = 0;
 let spaceNotices = [];
+let spaceInvitations = [];
 function stopSpacePoll() {
   clearInterval(spacePoll);
   spacePoll = null;
@@ -561,7 +587,10 @@ function startSpaceMessages(space) {
 }
 async function refreshSpaceNotifications() {
   const version = ++spaceNotificationVersion;
-  if (!client || !currentUser) { spaceNotices = []; return; }
+  if (!client || !currentUser) { spaceNotices = []; spaceInvitations = []; return; }
+  const invitations = await client.rpc("chat_my_space_invitations");
+  if (version !== spaceNotificationVersion) return;
+  spaceInvitations = invitations.error ? [] : (invitations.data || []);
   const {data,error} = await client.rpc("chat_space_unread");
   if (version !== spaceNotificationVersion || error) return;
   const {data: all} = await client.from("chat_spaces").select("id,name");
@@ -573,13 +602,20 @@ async function refreshSpaceNotifications() {
   renderSpaceNotices();
 }
 function renderSpaceNotices() {
-  notificationList.querySelectorAll(".space-notice").forEach(n => n.remove());
+  notificationList.querySelectorAll(".space-notice,.invitation-notice").forEach(n => n.remove());
   notificationCount.textContent = directNotificationTotal ? String(directNotificationTotal) : "";
-  if (!spaceNotices.length) {
+  if (!spaceNotices.length && !spaceInvitations.length) {
     if (!directNotificationTotal && !notificationList.children.length) notificationList.textContent = "Aucune notification.";
     return;
   }
   if (notificationList.textContent === "Aucune notification.") notificationList.replaceChildren();
+  for (const invite of spaceInvitations) {
+    const button = document.createElement("button");
+    button.className = "invitation-notice";
+    button.textContent = "Invitation : " + invite.name;
+    button.addEventListener("click", () => { panel.hidden = true; bell.setAttribute("aria-expanded","false"); spaces.click(); });
+    notificationList.append(button);
+  }
   for (const n of spaceNotices) {
     const button = document.createElement("button");
     button.type = "button"; button.className = "space-notice";
@@ -593,7 +629,7 @@ function renderSpaceNotices() {
     notificationList.append(button);
   }
   const directCount = directNotificationTotal;
-  notificationCount.textContent = String(directCount + spaceNotices.reduce((a,n) => a+n.count,0));
+  notificationCount.textContent = String(directCount + spaceInvitations.length + spaceNotices.reduce((a,n) => a+n.count,0));
 }
 async function openNotifiedSpace(space) {
   const version = ++spaceVersion;
@@ -601,4 +637,27 @@ async function openNotifiedSpace(space) {
   const {data} = await client.from("chat_spaces").select("id,name,image_url").eq("id",space.id).maybeSingle();
   if (version !== spaceVersion || spaces.getAttribute("aria-pressed") !== "true" || !data) return;
   await openSpace(data);
+}
+
+async function loadSpaceInvitations(container) {
+  const {data,error} = await client.rpc("chat_my_space_invitations");
+  if (!container.isConnected) return;
+  container.replaceChildren();
+  if (error) { container.textContent = "Invitations indisponibles."; return; }
+  for (const invite of data || []) {
+    const row = document.createElement("p");
+    row.textContent = "Invitation à rejoindre " + invite.name + " ";
+    for (const [label,accept] of [["Accepter",true],["Refuser",false]]) {
+      const button = document.createElement("button");
+      button.type = "button"; button.textContent = label;
+      button.addEventListener("click",async () => {
+        row.querySelectorAll("button").forEach(b => b.disabled = true);
+        const {data:ok,error} = await client.rpc("chat_answer_space_invitation",{p_space:invite.space_id,p_accept:accept});
+        if (error || !ok) { spaceStatus.textContent = "Réponse impossible."; row.querySelectorAll("button").forEach(b => b.disabled = false); return; }
+        void loadSpaces(); void refreshSpaceNotifications();
+      });
+      row.append(button);
+    }
+    container.append(row);
+  }
 }
