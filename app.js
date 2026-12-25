@@ -1,3 +1,4 @@
+import { mountGroupCalls } from "./group-calls.js";
 import { initCalls } from "./calls.js";
 import { createClient } from "@supabase/supabase-js";
 
@@ -541,6 +542,7 @@ async function openSpace(space) {
     });
     spaceDetail.append(leave);
   }
+  mountGroupCalls(spaceDetail, client, () => currentUser, space.id);
   startSpaceMessages(space);
   if (me && ["owner","admin"].includes(me.role)) {
     const settings = document.createElement("details");
