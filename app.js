@@ -10,6 +10,8 @@ function showSection(section) {
   spaces.setAttribute("aria-pressed", String(!isDirect));
   heading.textContent = isDirect ? "Messages privés" : "Espaces";
   document.getElementById("requests").hidden = !isDirect;
+  document.getElementById("space-area").hidden = isDirect;
+  if (!isDirect) void loadSpaces();
   document.getElementById("contact-form").hidden = true;
   if (!isDirect && document.getElementById("thread")) closeThread();
   empty.textContent = isDirect ? "Aucune conversation à afficher pour le moment." : "Aucun espace à afficher pour le moment.";
@@ -327,6 +329,8 @@ function renderUser(user) {
   }, 15000) : null;
   setTimeout(() => { void loadRequests(); }, 0);
   newChat.disabled = !user;
+  document.getElementById("space-area").hidden = spaces.getAttribute("aria-pressed") !== "true" || !user;
+  if (user && spaces.getAttribute("aria-pressed") === "true") setTimeout(() => { void loadSpaces(); }, 0);
   conversationSearch.hidden = !user || Boolean(activeThread) || spaces.getAttribute("aria-pressed") === "true";
   if (!user) {
     conversationSearch.value = "";
@@ -372,3 +376,96 @@ if (!client) {
     if (error) status.textContent = error.message;
   });
 }
+
+const spaceArea = document.getElementById("space-area");
+const spaceList = document.getElementById("space-list");
+const spaceForm = document.getElementById("space-form");
+const spaceStatus = document.getElementById("space-status");
+const spaceDetail = document.getElementById("space-detail");
+let selectedSpace = null;
+let spaceVersion = 0;
+async function loadSpaces() {
+  const version = ++spaceVersion;
+  spaceList.replaceChildren();
+  spaceDetail.replaceChildren();
+  selectedSpace = null;
+  if (!client || !currentUser) { spaceStatus.textContent = "Connecte-toi pour voir tes espaces."; return; }
+  spaceStatus.textContent = "Chargement…";
+  const { data, error } = await client.from("chat_spaces").select("id,name,image_url,owner_id,created_at").order("created_at", { ascending: false });
+  if (version !== spaceVersion) return;
+  spaceStatus.textContent = error ? "Espaces indisponibles : vérifie les migrations Supabase." : data?.length ? "" : "Aucun espace pour le moment.";
+  for (const space of data || []) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = space.name;
+    button.addEventListener("click", () => { void openSpace(space); });
+    spaceList.append(button);
+  }
+}
+async function openSpace(space) {
+  selectedSpace = space.id;
+  spaceDetail.replaceChildren();
+  const title = document.createElement("h3");
+  title.textContent = space.name;
+  spaceDetail.append(title);
+  if (space.image_url) {
+    try {
+      const url = new URL(space.image_url);
+      if (url.protocol === "https:") {
+        const img = document.createElement("img");
+        img.src = url.href; img.alt = "Image de l’espace"; img.className = "space-image";
+        spaceDetail.append(img);
+      }
+    } catch {}
+  }
+  const { data, error } = await client.rpc("chat_space_member_list", { p_space: space.id });
+  if (selectedSpace !== space.id) return;
+  if (error) { spaceStatus.textContent = "Membres indisponibles."; return; }
+  const me = data?.find(m => m.user_id === currentUser?.id);
+  const list = document.createElement("ul");
+  for (const member of data || []) {
+    const li = document.createElement("li");
+    li.textContent = member.display_name + " — " + ({owner:"Propriétaire",admin:"Administrateur",member:"Membre"}[member.role] || member.role);
+    if (me?.role === "owner" && member.role !== "owner") {
+      const role = document.createElement("button");
+      role.type = "button";
+      role.textContent = member.role === "admin" ? "Rendre membre" : "Rendre administrateur";
+      role.addEventListener("click", async () => {
+        const { data: ok, error } = await client.rpc("chat_set_space_role", {p_space:space.id,p_user:member.user_id,p_role:member.role === "admin" ? "member" : "admin"});
+        if (error || !ok) spaceStatus.textContent = "Modification impossible.";
+        else void openSpace(space);
+      });
+      li.append(role);
+    }
+    list.append(li);
+  }
+  spaceDetail.append(list);
+  if (me && ["owner","admin"].includes(me.role)) {
+    const form = document.createElement("form");
+    const label = document.createElement("label");
+    label.textContent = "Code Motamii du membre à ajouter";
+    const input = document.createElement("input");
+    input.required = true; input.placeholder = "Code de partage";
+    label.append(input);
+    const button = document.createElement("button");
+    button.textContent = "Ajouter le membre";
+    form.append(label, button);
+    form.addEventListener("submit", async e => {
+      e.preventDefault();
+      const {data: ok, error} = await client.rpc("chat_add_space_member", {p_space:space.id,p_code:input.value.trim()});
+      if (error || !ok) spaceStatus.textContent = "Ajout impossible ou compte introuvable.";
+      else { spaceStatus.textContent = "Membre ajouté."; void openSpace(space); }
+    });
+    spaceDetail.append(form);
+  }
+}
+spaceForm.addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!client || !currentUser) return;
+  const name = document.getElementById("space-name").value.trim();
+  const image = document.getElementById("space-image").value.trim() || null;
+  const {error} = await client.rpc("chat_create_space", {p_name:name,p_image:image});
+  if (error) { spaceStatus.textContent = "Création impossible. Vérifie le nom et les migrations."; return; }
+  spaceForm.reset();
+  void loadSpaces();
+});
