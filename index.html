@@ -48,6 +48,17 @@
 <h2 id="heading">Messages privés</h2>
 <p id="empty">Aucune conversation à afficher pour le moment.</p>
 <div id="requests" aria-label="Liste des discussions"></div>
+<div id="space-area" hidden>
+<form id="space-form">
+<h3>Créer un espace</h3>
+<label>Nom de l’espace <input id="space-name" required maxlength="80"></label>
+<label>Image (URL HTTPS, facultatif) <input id="space-image" type="url" maxlength="2048"></label>
+<button type="submit">Créer l’espace</button>
+</form>
+<p id="space-status" role="status"></p>
+<div id="space-list"></div>
+<div id="space-detail"></div>
+</div>
 <section id="thread" hidden>
 <div class="thread-header"><button id="back-thread" type="button">← Discussions</button><h3 id="thread-name"></h3></div>
 <div id="messages" role="log" aria-live="polite"></div>
