@@ -476,6 +476,63 @@ async function openSpace(space) {
   }
   startSpaceMessages(space);
   if (me && ["owner","admin"].includes(me.role)) {
+    const settings = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Paramètres de l’espace";
+    const edit = document.createElement("form");
+    const nameLabel = document.createElement("label");
+    nameLabel.textContent = "Nom de l’espace";
+    const nameInput = document.createElement("input");
+    nameInput.required = true; nameInput.maxLength = 80; nameInput.value = space.name;
+    nameLabel.append(nameInput);
+    const imageLabel = document.createElement("label");
+    imageLabel.textContent = "URL HTTPS de l’image (vide pour supprimer)";
+    const imageInput = document.createElement("input");
+    imageInput.type = "url"; imageInput.maxLength = 2048; imageInput.value = space.image_url || "";
+    imageLabel.append(imageInput);
+    const save = document.createElement("button");
+    save.textContent = "Enregistrer";
+    const editStatus = document.createElement("p");
+    editStatus.setAttribute("role","status");
+    edit.append(nameLabel,imageLabel,save,editStatus);
+    edit.addEventListener("submit",async e => {
+      e.preventDefault();
+      save.disabled = true;
+      const name = nameInput.value.trim(), image = imageInput.value.trim() || null;
+      const {data:ok,error} = await client.rpc("chat_update_space",{p_space:space.id,p_name:name,p_image:image});
+      save.disabled = false;
+      if (selectedSpace !== space.id) return;
+      if (error || !ok) { editStatus.textContent = "Modification impossible. Vérifie le nom et l’URL HTTPS."; return; }
+      void loadSpaces();
+      void openNotifiedSpace(space);
+    });
+    const pending = document.createElement("section");
+    const pendingTitle = document.createElement("h4");
+    pendingTitle.textContent = "Invitations en attente";
+    const pendingList = document.createElement("div");
+    pending.append(pendingTitle,pendingList);
+    async function refreshPending() {
+      const {data,error} = await client.rpc("chat_pending_space_invitations",{p_space:space.id});
+      if (selectedSpace !== space.id) return;
+      pendingList.replaceChildren();
+      if (error || !data?.length) { pendingList.textContent = error ? "Invitations indisponibles." : "Aucune invitation en attente."; return; }
+      for (const invite of data) {
+        const row = document.createElement("p");
+        row.textContent = invite.display_name + " ";
+        const cancel = document.createElement("button");
+        cancel.type = "button"; cancel.textContent = "Annuler l’invitation";
+        cancel.addEventListener("click",async () => {
+          cancel.disabled = true;
+          const {data:ok,error} = await client.rpc("chat_cancel_space_invitation",{p_space:space.id,p_user:invite.user_id});
+          if (error || !ok) { spaceStatus.textContent = "Annulation impossible."; cancel.disabled = false; }
+          else void refreshPending();
+        });
+        row.append(cancel); pendingList.append(row);
+      }
+    }
+    settings.append(summary,edit);
+    spaceDetail.append(settings,pending);
+    void refreshPending();
     const form = document.createElement("form");
     const label = document.createElement("label");
     label.textContent = "Code Motamii de la personne à inviter";
