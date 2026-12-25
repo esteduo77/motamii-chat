@@ -54,3 +54,8 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .space-messages textarea{display:block;width:100%;font:inherit;margin:8px 0;padding:10px;border:1px solid #bcaeb0;border-radius:8px}
 .space-messages .message p{margin:4px 0}
 .space-author-avatar{width:28px;height:28px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-right:8px}
+
+.chat-attachment{margin:8px 0;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.chat-attachment img{max-width:min(100%,320px);max-height:240px;object-fit:contain;border-radius:8px}
+.chat-attachment a{color:#8f1830;text-decoration:underline;overflow-wrap:anywhere}
+#send-form input[type=file],.space-messages input[type=file]{display:block;max-width:100%;margin:10px 0;font:inherit}
