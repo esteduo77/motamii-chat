@@ -264,7 +264,48 @@ const threadName = document.getElementById("thread-name");
 const messages = document.getElementById("messages");
 const sendForm = document.getElementById("send-form");
 const messageBody = document.getElementById("message-body");
+messageBody.required = false;
 const threadStatus = document.getElementById("thread-status");
+const attachmentInput = document.createElement("input");
+attachmentInput.type = "file";
+attachmentInput.setAttribute("aria-label", "Joindre un fichier (10 Mo maximum)");
+sendForm.insertBefore(attachmentInput, sendForm.querySelector('button[type="submit"]'));
+async function saveAttachment(file, messageId, isSpace, userId) {
+  const path = userId + "/" + crypto.randomUUID();
+  const bucket = client.storage.from("chat-attachments");
+  const {error: uploadError} = await bucket.upload(path, file, {contentType:file.type || "application/octet-stream"});
+  if (uploadError) throw uploadError;
+  const {error} = await client.from("chat_attachments").insert({
+    [isSpace ? "space_message_id" : "direct_message_id"]: messageId,
+    uploader_id:userId, object_path:path, file_name:file.name.slice(0,255) || "fichier",
+    mime_type:file.type || "application/octet-stream", size_bytes:file.size
+  });
+  if (error) { await bucket.remove([path]); throw error; }
+}
+async function renderAttachments(nodes, rows, isSpace) {
+  if (!rows.length) return;
+  const field = isSpace ? "space_message_id" : "direct_message_id";
+  const {data,error} = await client.from("chat_attachments")
+    .select("object_path,file_name,mime_type," + field).in(field, rows.map(m => m.id));
+  if (error || !data) return;
+  const byId = new Map(rows.map((m,i) => [m.id,nodes[i]]));
+  await Promise.all(data.map(async a => {
+    const node = byId.get(a[field]);
+    if (!node) return;
+    const {data:signed} = await client.storage.from("chat-attachments").createSignedUrl(a.object_path, 120);
+    if (!signed?.signedUrl) return;
+    const link = document.createElement("a");
+    link.href = signed.signedUrl; link.textContent = "Télécharger : " + a.file_name;
+    link.download = a.file_name; link.target = "_blank"; link.rel = "noopener noreferrer";
+    const wrap = document.createElement("div"); wrap.className = "chat-attachment";
+    if (["image/png","image/jpeg","image/webp","image/gif"].includes(a.mime_type)) {
+      const img = document.createElement("img"); img.src = signed.signedUrl;
+      img.alt = a.file_name; img.loading = "lazy"; wrap.append(img);
+    }
+    wrap.append(link); node.append(wrap);
+  }));
+}
+function validAttachment(file) { return !file || (file.size > 0 && file.size <= 10485760); }
 let directReply = null;
 let activeThread = null;
 let threadVersion = 0;
@@ -321,6 +362,7 @@ async function loadMessages() {
     return p;
   });
   messages.replaceChildren(...nodes);
+  void renderAttachments(nodes, (data || []).slice().reverse(), false);
   if (data?.length) {
     await client.rpc("chat_mark_read", { p_request_id: id, p_message_id: data[0].id });
   }
@@ -329,14 +371,21 @@ async function loadMessages() {
 sendForm.addEventListener("submit", async event => {
   event.preventDefault();
   const id = activeThread, user = currentUser, body = messageBody.value.trim();
-  if (!id || !user || !body) return;
+  const file = attachmentInput.files[0];
+  if (!id || !user || (!body && !file)) return;
+  if (!validAttachment(file)) { threadStatus.textContent = "Fichier vide ou supérieur à 10 Mo."; return; }
   const button = sendForm.querySelector("button");
   button.disabled = true;
   threadStatus.textContent = "";
   try {
-    const { error } = await client.from("chat_messages").insert({ request_id: id, sender_id: user.id, body, reply_to: directReply?.id || null });
+    const { data: sent, error } = await client.from("chat_messages").insert({ request_id: id, sender_id: user.id, body: body || "📎 Pièce jointe", reply_to: directReply?.id || null }).select("id").single();
     if (activeThread !== id || currentUser?.id !== user.id) return;
     if (error) { threadStatus.textContent = "Envoi impossible."; return; }
+    if (file) {
+      try { await saveAttachment(file, sent.id, false, user.id); }
+      catch { threadStatus.textContent = "Message envoyé, mais fichier non joint. Réessaie avec un nouveau message."; }
+    }
+    attachmentInput.value = "";
     messageBody.value = "";
     directReply = null;
     messageBody.placeholder = "";
@@ -601,13 +650,15 @@ function startSpaceMessages(space) {
   const label = document.createElement("label");
   label.textContent = "Ton message";
   const input = document.createElement("textarea");
-  input.required = true; input.maxLength = 4000; input.rows = 3;
+  input.required = false; input.maxLength = 4000; input.rows = 3;
   label.append(input);
   const send = document.createElement("button");
   send.textContent = "Envoyer";
   const status = document.createElement("p");
   status.setAttribute("role","status");
-  form.append(label,send,status);
+  const fileInput = document.createElement("input");
+  fileInput.type = "file"; fileInput.setAttribute("aria-label","Joindre un fichier (10 Mo maximum)");
+  form.append(label,fileInput,send,status);
   section.append(title,history,form);
   spaceDetail.append(section);
   async function refresh() {
@@ -646,6 +697,7 @@ function startSpaceMessages(space) {
       return row;
     });
     history.replaceChildren(...nodes);
+    void renderAttachments(nodes, data || [], true);
     if (atBottom) history.scrollTop = history.scrollHeight;
     if (data?.length && document.visibilityState === "visible") {
       await client.rpc("chat_space_mark_read",{p_space:space.id,p_message:data[data.length-1].id});
@@ -655,13 +707,20 @@ function startSpaceMessages(space) {
   form.addEventListener("submit",async e => {
     e.preventDefault();
     const body = input.value.trim(), user = currentUser;
-    if (!body || !user || selectedSpace !== space.id) return;
+    const file = fileInput.files[0];
+    if ((!body && !file) || !user || selectedSpace !== space.id) return;
+    if (!validAttachment(file)) { status.textContent = "Fichier vide ou supérieur à 10 Mo."; return; }
     send.disabled = true;
-    const {error} = await client.from("chat_space_messages").insert({space_id:space.id,sender_id:user.id,body,reply_to:reply?.id || null});
+    const {data:sent,error} = await client.from("chat_space_messages").insert({space_id:space.id,sender_id:user.id,body:body || "📎 Pièce jointe",reply_to:reply?.id || null}).select("id").single();
     send.disabled = false;
     if (selectedSpace !== space.id) return;
     if (error) { status.textContent = "Envoi impossible."; return; }
-    input.value = ""; input.placeholder = ""; reply = null; status.textContent = "";
+    status.textContent = "";
+    if (file) {
+      try { await saveAttachment(file,sent.id,true,user.id); }
+      catch { status.textContent = "Message envoyé, mais fichier non joint. Réessaie avec un nouveau message."; }
+    }
+    fileInput.value = ""; input.value = ""; input.placeholder = ""; reply = null;
     void refresh();
   });
   void refresh();
