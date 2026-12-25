@@ -1,5 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 
+let spacePoll = null;
+let spaceMessageVersion = 0;
 const direct = document.getElementById("direct");
 const spaces = document.getElementById("spaces");
 const heading = document.getElementById("heading");
@@ -478,8 +480,6 @@ spaceForm.addEventListener("submit", async e => {
   void loadSpaces();
 });
 
-let spacePoll = null;
-let spaceMessageVersion = 0;
 let spaceNotificationVersion = 0;
 let spaceNotices = [];
 function stopSpacePoll() {
