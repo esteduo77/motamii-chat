@@ -48,3 +48,9 @@ button:disabled{opacity:.55;cursor:not-allowed}
 #space-form,#space-detail:not(:empty){max-width:560px;background:white;padding:18px;border:1px solid #efdddd;border-radius:12px;margin:12px 0}
 .space-image{max-width:160px;max-height:120px;object-fit:cover;border-radius:10px}
 #space-detail li button{width:auto;padding:6px 10px}
+
+.space-messages{padding:12px 0}
+.space-history{height:320px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #efdddd;border-radius:12px}
+.space-messages textarea{display:block;width:100%;font:inherit;margin:8px 0;padding:10px;border:1px solid #bcaeb0;border-radius:8px}
+.space-messages .message p{margin:4px 0}
+.space-author-avatar{width:28px;height:28px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-right:8px}
