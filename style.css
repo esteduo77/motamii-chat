@@ -59,3 +59,10 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .chat-attachment img{max-width:min(100%,320px);max-height:240px;object-fit:contain;border-radius:8px}
 .chat-attachment a{color:#8f1830;text-decoration:underline;overflow-wrap:anywhere}
 #send-form input[type=file],.space-messages input[type=file]{display:block;max-width:100%;margin:10px 0;font:inherit}
+
+.call-buttons{display:flex;gap:6px;flex-wrap:wrap}
+.call-buttons button,.call-panel button{width:auto;padding:10px 14px}
+.thread-header{flex-wrap:wrap}
+.call-panel{position:fixed;right:16px;bottom:16px;z-index:10;width:min(380px,calc(100vw - 32px));max-height:85vh;overflow:auto;background:white;border:1px solid #efdddd;border-radius:16px;box-shadow:0 8px 30px #0002;padding:16px}
+.call-panel video{width:100%;max-height:220px;background:#222;border-radius:10px}
+.call-panel video+video{max-width:120px}
