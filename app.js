@@ -633,6 +633,8 @@ spaceForm.addEventListener("submit", async e => {
 
 let spaceNotificationVersion = 0;
 let spaceNotices = [];
+let groupCallNotices = [];
+let groupNoticeBusy = false;
 let spaceInvitations = [];
 function stopSpacePoll() {
   clearInterval(spacePoll);
@@ -746,13 +748,23 @@ async function refreshSpaceNotifications() {
   renderSpaceNotices();
 }
 function renderSpaceNotices() {
-  notificationList.querySelectorAll(".space-notice,.invitation-notice").forEach(n => n.remove());
+  notificationList.querySelectorAll(".space-notice,.invitation-notice,.group-call-notice").forEach(n => n.remove());
   notificationCount.textContent = directNotificationTotal ? String(directNotificationTotal) : "";
-  if (!spaceNotices.length && !spaceInvitations.length) {
+  if (!spaceNotices.length && !spaceInvitations.length && !groupCallNotices.length) {
     if (!directNotificationTotal && !notificationList.children.length) notificationList.textContent = "Aucune notification.";
     return;
   }
   if (notificationList.textContent === "Aucune notification.") notificationList.replaceChildren();
+  for (const n of groupCallNotices) {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "group-call-notice";
+    button.textContent = "Appel " + (n.mode === "video" ? "vidéo" : "audio") + " — " + n.space.name;
+    button.addEventListener("click",() => {
+      panel.hidden = true; bell.setAttribute("aria-expanded","false");
+      spaces.click(); void openNotifiedSpace(n.space);
+    });
+    notificationList.append(button);
+  }
   for (const invite of spaceInvitations) {
     const button = document.createElement("button");
     button.className = "invitation-notice";
@@ -773,7 +785,7 @@ function renderSpaceNotices() {
     notificationList.append(button);
   }
   const directCount = directNotificationTotal;
-  notificationCount.textContent = String(directCount + spaceInvitations.length + spaceNotices.reduce((a,n) => a+n.count,0));
+  notificationCount.textContent = String(directCount + groupCallNotices.length + spaceInvitations.length + spaceNotices.reduce((a,n) => a+n.count,0));
 }
 async function openNotifiedSpace(space) {
   const version = ++spaceVersion;
@@ -903,3 +915,32 @@ document.addEventListener("visibilitychange",() => {
 });
 
 initCalls(client, () => currentUser, () => activeThread);
+
+// Appels de groupe : notifications dans la cloche, sans rejoindre automatiquement.
+async function refreshGroupCallNotices() {
+  if (!client || !currentUser || document.visibilityState !== "visible") {
+    if (groupCallNotices.length) { groupCallNotices = []; renderSpaceNotices(); }
+    return;
+  }
+  if (groupNoticeBusy) return;
+  groupNoticeBusy = true;
+  const userId = currentUser.id;
+  try {
+    const {data: calls,error} = await client.from("chat_group_calls").select("id,space_id,mode").eq("ended",false);
+    if (error || currentUser?.id !== userId) return;
+    let next = [];
+    if (calls?.length) {
+      const ids = calls.map(c => c.id);
+      const {data: participants,error: pe} = await client.from("chat_group_participants").select("call_id,user_id").in("call_id",ids).gte("seen_at",new Date(Date.now()-30000).toISOString());
+      if (pe) return;
+      const active = calls.filter(c => participants.some(p => p.call_id === c.id) && !participants.some(p => p.call_id === c.id && p.user_id === userId));
+      const {data: spacesData,error: se} = await client.from("chat_spaces").select("id,name").in("id",active.map(c => c.space_id));
+      if (se) return;
+      next = active.map(c => ({...c,space: (spacesData || []).find(s => s.id === c.space_id)})).filter(c => c.space);
+    }
+    if (currentUser?.id !== userId) return;
+    groupCallNotices = next;
+    renderSpaceNotices();
+  } finally { groupNoticeBusy = false; }
+}
+setInterval(() => void refreshGroupCallNotices(), 5000);
