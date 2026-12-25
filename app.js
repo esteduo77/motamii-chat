@@ -12,6 +12,7 @@ function showSection(section) {
   document.getElementById("requests").hidden = !isDirect;
   document.getElementById("space-area").hidden = isDirect;
   if (!isDirect) void loadSpaces();
+  else stopSpacePoll();
   document.getElementById("contact-form").hidden = true;
   if (!isDirect && document.getElementById("thread")) closeThread();
   empty.textContent = isDirect ? "Aucune conversation à afficher pour le moment." : "Aucun espace à afficher pour le moment.";
@@ -128,6 +129,7 @@ function renderNotifications(rows, counts) {
   }
   notificationCount.textContent = total ? String(total) : "";
   if (!total) notificationList.textContent = "Aucune notification.";
+  renderSpaceNotices();
 }
 const conversationSearch = document.createElement("input");
 conversationSearch.type = "search";
@@ -163,6 +165,7 @@ async function loadRequests() {
     return;
   }
   renderNotifications(data || [], counts);
+  void refreshSpaceNotifications();
   const rows = await Promise.all((data || []).map(async r => {
     if (r.state !== "accepted") return { ...r, latest: null };
     const { data: latest } = await client.from("chat_messages")
@@ -321,11 +324,12 @@ sendForm.addEventListener("submit", async event => {
 });
 let listPoll = null;
 function renderUser(user) {
-  if (currentUser?.id !== user?.id) closeThread();
+  if (currentUser?.id !== user?.id) { closeThread(); stopSpacePoll(); ++spaceVersion; spaceDetail.replaceChildren(); spaceList.replaceChildren(); selectedSpace = null; }
   currentUser = user;
   clearInterval(listPoll);
   listPoll = user ? setInterval(() => {
     void loadRequests();
+    void refreshSpaceNotifications();
   }, 15000) : null;
   setTimeout(() => { void loadRequests(); }, 0);
   newChat.disabled = !user;
@@ -386,6 +390,7 @@ let selectedSpace = null;
 let spaceVersion = 0;
 async function loadSpaces() {
   const version = ++spaceVersion;
+  stopSpacePoll();
   spaceList.replaceChildren();
   spaceDetail.replaceChildren();
   selectedSpace = null;
@@ -440,6 +445,7 @@ async function openSpace(space) {
     list.append(li);
   }
   spaceDetail.append(list);
+  startSpaceMessages(space);
   if (me && ["owner","admin"].includes(me.role)) {
     const form = document.createElement("form");
     const label = document.createElement("label");
@@ -469,3 +475,124 @@ spaceForm.addEventListener("submit", async e => {
   spaceForm.reset();
   void loadSpaces();
 });
+
+let spacePoll = null;
+let spaceMessageVersion = 0;
+let spaceNotificationVersion = 0;
+let spaceNotices = [];
+function stopSpacePoll() {
+  clearInterval(spacePoll);
+  spacePoll = null;
+  ++spaceMessageVersion;
+}
+function startSpaceMessages(space) {
+  stopSpacePoll();
+  const section = document.createElement("section");
+  section.className = "space-messages";
+  const title = document.createElement("h4");
+  title.textContent = "Messages de l’espace";
+  const history = document.createElement("div");
+  history.className = "space-history";
+  history.setAttribute("role", "log");
+  const form = document.createElement("form");
+  const label = document.createElement("label");
+  label.textContent = "Ton message";
+  const input = document.createElement("textarea");
+  input.required = true; input.maxLength = 4000; input.rows = 3;
+  label.append(input);
+  const send = document.createElement("button");
+  send.textContent = "Envoyer";
+  const status = document.createElement("p");
+  status.setAttribute("role","status");
+  form.append(label,send,status);
+  section.append(title,history,form);
+  spaceDetail.append(section);
+  async function refresh() {
+    const version = ++spaceMessageVersion;
+    const {data,error} = await client.rpc("chat_space_history",{p_space:space.id});
+    if (version !== spaceMessageVersion || selectedSpace !== space.id) return;
+    if (error) { status.textContent = "Messages indisponibles."; return; }
+    const atBottom = history.scrollHeight - history.scrollTop - history.clientHeight < 40;
+    const nodes = (data || []).map(m => {
+      const row = document.createElement("article");
+      row.className = m.sender_id === currentUser?.id ? "message mine" : "message";
+      const author = document.createElement("strong");
+      author.textContent = m.display_name || "Compte Motamii";
+      const body = document.createElement("p");
+      body.textContent = m.body;
+      const date = document.createElement("small");
+      date.textContent = new Date(m.created_at).toLocaleString("fr-FR");
+      row.append(author,body,date);
+      if (m.avatar) {
+        try {
+          const url = new URL(m.avatar);
+          if (url.protocol === "https:") {
+            const img = document.createElement("img");
+            img.src = url.href; img.alt = ""; img.className = "space-author-avatar";
+            row.prepend(img);
+          }
+        } catch {}
+      }
+      return row;
+    });
+    history.replaceChildren(...nodes);
+    if (atBottom) history.scrollTop = history.scrollHeight;
+    if (data?.length && document.visibilityState === "visible") {
+      await client.rpc("chat_space_mark_read",{p_space:space.id,p_message:data[data.length-1].id});
+      void refreshSpaceNotifications();
+    }
+  }
+  form.addEventListener("submit",async e => {
+    e.preventDefault();
+    const body = input.value.trim(), user = currentUser;
+    if (!body || !user || selectedSpace !== space.id) return;
+    send.disabled = true;
+    const {error} = await client.from("chat_space_messages").insert({space_id:space.id,sender_id:user.id,body});
+    send.disabled = false;
+    if (selectedSpace !== space.id) return;
+    if (error) { status.textContent = "Envoi impossible."; return; }
+    input.value = ""; status.textContent = "";
+    void refresh();
+  });
+  void refresh();
+  spacePoll = setInterval(() => { if (document.visibilityState === "visible") void refresh(); },5000);
+}
+async function refreshSpaceNotifications() {
+  const version = ++spaceNotificationVersion;
+  if (!client || !currentUser) { spaceNotices = []; return; }
+  const {data,error} = await client.rpc("chat_space_unread");
+  if (version !== spaceNotificationVersion || error) return;
+  const {data: all} = await client.from("chat_spaces").select("id,name");
+  if (version !== spaceNotificationVersion) return;
+  spaceNotices = (data || []).map(row => ({
+    space: (all || []).find(s => s.id === row.space_id),
+    count: Number(row.unread_count)
+  })).filter(n => n.space && n.count);
+  renderSpaceNotices();
+}
+function renderSpaceNotices() {
+  notificationList.querySelectorAll(".space-notice").forEach(n => n.remove());
+  if (!spaceNotices.length) return;
+  if (notificationList.textContent === "Aucune notification.") notificationList.replaceChildren();
+  for (const n of spaceNotices) {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "space-notice";
+    button.textContent = n.space.name + " — " + n.count + " message(s) non lu(s)";
+    button.addEventListener("click",() => {
+      panel.hidden = true; bell.setAttribute("aria-expanded","false");
+      spaces.click();
+      // Charger la liste avant d'ouvrir l'espace choisi.
+      void openNotifiedSpace(n.space);
+    });
+    notificationList.append(button);
+  }
+  const directCount = Number(notificationCount.textContent) || 0;
+  notificationCount.textContent = String(directCount + spaceNotices.reduce((a,n) => a+n.count,0));
+}
+async function openNotifiedSpace(space) {
+  const version = ++spaceVersion;
+  if (!currentUser) return;
+  const {data} = await client.from("chat_spaces").select("id,name,image_url").eq("id",space.id).maybeSingle();
+  if (version !== spaceVersion || spaces.getAttribute("aria-pressed") !== "true" || !data) return;
+  await openSpace(data);
+}
