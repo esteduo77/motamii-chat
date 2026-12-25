@@ -1,3 +1,4 @@
+import { initCalls } from "./calls.js";
 import { createClient } from "@supabase/supabase-js";
 
 let spacePoll = null;
@@ -898,3 +899,5 @@ setInterval(() => { void pingPresence(); }, 3000);
 document.addEventListener("visibilitychange",() => {
   if (document.visibilityState === "visible") { void pingPresence(); void refreshThreadPresence(); }
 });
+
+initCalls(client, () => currentUser, () => activeThread);
