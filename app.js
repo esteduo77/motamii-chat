@@ -127,6 +127,19 @@ function renderNotifications(rows, counts) {
   notificationCount.textContent = total ? String(total) : "";
   if (!total) notificationList.textContent = "Aucune notification.";
 }
+const conversationSearch = document.createElement("input");
+conversationSearch.type = "search";
+conversationSearch.placeholder = "Rechercher un correspondant";
+conversationSearch.setAttribute("aria-label", "Rechercher une conversation");
+conversationSearch.className = "conversation-search";
+conversationSearch.hidden = true;
+requests.before(conversationSearch);
+conversationSearch.addEventListener("input", () => {
+  const query = conversationSearch.value.trim().toLocaleLowerCase("fr");
+  for (const item of requests.children) {
+    item.hidden = !item.dataset.contactName?.includes(query);
+  }
+});
 let requestsVersion = 0;
 async function loadRequests() {
   const version = ++requestsVersion;
@@ -148,9 +161,20 @@ async function loadRequests() {
     return;
   }
   renderNotifications(data || [], counts);
-  empty.hidden = Boolean(data?.length);
-  for (const r of data || []) {
+  const rows = await Promise.all((data || []).map(async r => {
+    if (r.state !== "accepted") return { ...r, latest: null };
+    const { data: latest } = await client.from("chat_messages")
+      .select("body,created_at").eq("request_id", r.id)
+      .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1);
+    return { ...r, latest: latest?.[0] || null };
+  }));
+  if (version !== requestsVersion) return;
+  rows.sort((a, b) => Date.parse(b.latest?.created_at || b.created_at) - Date.parse(a.latest?.created_at || a.created_at));
+  empty.hidden = Boolean(rows.length);
+  for (const r of rows) {
     const item = document.createElement("article");
+    item.dataset.contactName = (r.other_name || "").toLocaleLowerCase("fr");
+    item.hidden = !item.dataset.contactName.includes(conversationSearch.value.trim().toLocaleLowerCase("fr"));
     const label = document.createElement("p");
     const incoming = r.recipient_id === currentUser.id;
     const state = {pending: incoming ? "Demande reçue" : "En attente", accepted: "Discussion acceptée", declined: "Demande refusée"}[r.state];
@@ -207,12 +231,12 @@ async function loadRequests() {
         label.append(badge);
       }
       details.append(preview, open);
-      void client.from("chat_messages").select("body").eq("request_id", r.id)
-        .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1)
-        .then(({data: rows, error}) => {
-          if (version !== requestsVersion || error || !rows?.length) return;
-          preview.textContent = rows[0].body;
-        });
+      if (r.latest) {
+        preview.textContent = r.latest.body;
+        const date = document.createElement("small");
+        date.textContent = new Date(r.latest.created_at).toLocaleString("fr-FR");
+        details.append(date);
+      }
     }
     requests.append(item);
   }
@@ -236,6 +260,7 @@ function closeThread() {
   clearInterval(poll);
   poll = null;
   thread.hidden = true;
+  conversationSearch.hidden = spaces.getAttribute("aria-pressed") === "true";
   requests.hidden = false;
   messages.replaceChildren();
   sendForm.reset();
@@ -246,6 +271,7 @@ function openThread(r) {
   activeThread = r.id;
   threadName.textContent = r.other_name;
   thread.hidden = false;
+  conversationSearch.hidden = true;
   requests.hidden = true;
   contactForm.hidden = true;
   void loadMessages();
@@ -301,7 +327,9 @@ function renderUser(user) {
   }, 15000) : null;
   setTimeout(() => { void loadRequests(); }, 0);
   newChat.disabled = !user;
+  conversationSearch.hidden = !user || Boolean(activeThread) || spaces.getAttribute("aria-pressed") === "true";
   if (!user) {
+    conversationSearch.value = "";
     contactForm.hidden = true;
     contactForm.reset();
     contactStatus.textContent = "";
