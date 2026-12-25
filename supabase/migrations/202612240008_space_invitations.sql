@@ -40,6 +40,7 @@ begin
  select role into actor_role from public.chat_space_members where space_id=p_space and user_id=auth.uid();
  select role into target_role from public.chat_space_members where space_id=p_space and user_id=p_user;
  if target_role is null or target_role='owner' then return false; end if;
+ if actor_role is null then return false; end if;
  if p_user<>auth.uid() and not (actor_role='owner' or (actor_role='admin' and target_role='member')) then return false; end if;
  delete from public.chat_space_members where space_id=p_space and user_id=p_user;
  return found;
