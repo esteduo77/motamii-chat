@@ -103,6 +103,7 @@ bell.addEventListener("click", () => {
   panel.hidden = !panel.hidden;
   bell.setAttribute("aria-expanded", String(!panel.hidden));
 });
+let directNotificationTotal = 0;
 function renderNotifications(rows, counts) {
   notificationList.replaceChildren();
   let total = 0;
@@ -127,6 +128,7 @@ function renderNotifications(rows, counts) {
     });
     notificationList.append(button);
   }
+  directNotificationTotal = total;
   notificationCount.textContent = total ? String(total) : "";
   if (!total) notificationList.textContent = "Aucune notification.";
   renderSpaceNotices();
@@ -572,7 +574,11 @@ async function refreshSpaceNotifications() {
 }
 function renderSpaceNotices() {
   notificationList.querySelectorAll(".space-notice").forEach(n => n.remove());
-  if (!spaceNotices.length) return;
+  notificationCount.textContent = directNotificationTotal ? String(directNotificationTotal) : "";
+  if (!spaceNotices.length) {
+    if (!directNotificationTotal && !notificationList.children.length) notificationList.textContent = "Aucune notification.";
+    return;
+  }
   if (notificationList.textContent === "Aucune notification.") notificationList.replaceChildren();
   for (const n of spaceNotices) {
     const button = document.createElement("button");
@@ -586,7 +592,7 @@ function renderSpaceNotices() {
     });
     notificationList.append(button);
   }
-  const directCount = Number(notificationCount.textContent) || 0;
+  const directCount = directNotificationTotal;
   notificationCount.textContent = String(directCount + spaceNotices.reduce((a,n) => a+n.count,0));
 }
 async function openNotifiedSpace(space) {
