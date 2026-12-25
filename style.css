@@ -43,3 +43,8 @@ button:disabled{opacity:.55;cursor:not-allowed}
 #notifications-list{font-size:.9rem}
 #notifications-list button{background:white;border:1px solid #efdddd;padding:10px}
 #notifications-count:not(:empty),.unread-badge{background:#b91c32;color:white;border-radius:20px;padding:2px 8px;font-size:.8rem}
+
+.conversation-search,#space-form input,#space-detail input{font:inherit;display:block;width:100%;padding:10px;border:1px solid #bcaeb0;border-radius:8px;margin:8px 0}
+#space-form,#space-detail:not(:empty){max-width:560px;background:white;padding:18px;border:1px solid #efdddd;border-radius:12px;margin:12px 0}
+.space-image{max-width:160px;max-height:120px;object-fit:cover;border-radius:10px}
+#space-detail li button{width:auto;padding:6px 10px}
