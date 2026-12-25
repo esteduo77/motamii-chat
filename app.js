@@ -170,6 +170,8 @@ async function loadRequests() {
   }
   renderNotifications(data || [], counts);
   void refreshSpaceNotifications();
+  const presence = await getContactPresence();
+  if (version !== requestsVersion) return;
   const rows = await Promise.all((data || []).map(async r => {
     if (r.state !== "accepted") return { ...r, latest: null };
     const { data: latest } = await client.from("chat_messages")
@@ -239,7 +241,10 @@ async function loadRequests() {
         badge.textContent = ` · ${count} non lu${count > 1 ? "s" : ""}`;
         label.append(badge);
       }
-      details.append(preview, open);
+      const activity = document.createElement("small");
+      activity.className = "contact-activity";
+      activity.textContent = presenceLabel(presence.get(r.id));
+      details.append(activity, preview, open);
       if (r.latest) {
         preview.textContent = r.latest.body;
         const date = document.createElement("small");
@@ -281,12 +286,13 @@ function openThread(r) {
   closeThread();
   activeThread = r.id;
   threadName.textContent = r.other_name;
+  void refreshThreadPresence();
   thread.hidden = false;
   conversationSearch.hidden = true;
   requests.hidden = true;
   contactForm.hidden = true;
   void loadMessages();
-  poll = setInterval(() => { void loadMessages(); }, 5000);
+  poll = setInterval(() => { void loadMessages(); void refreshThreadPresence(); }, 5000);
 }
 async function loadMessages() {
   const id = activeThread;
@@ -788,3 +794,48 @@ function addMessageActions(row,m,space,rows,reactions,onReply,refresh,status) {
   }
   row.append(actions);
 }
+
+const activityLine = document.createElement("small");
+activityLine.className = "contact-activity";
+activityLine.setAttribute("role","status");
+threadName.after(activityLine);
+let typingUntil = 0;
+let lastTypingRequest = null;
+let presenceBusy = false;
+function presenceLabel(p) {
+  if (!p) return "Activité indisponible";
+  if (p.typing) return "En train d’écrire…";
+  if (p.online) return "🟢 En ligne";
+  if (!p.last_seen) return "⚪ Hors ligne";
+  return "⚪ Dernière activité : " + new Date(p.last_seen).toLocaleString("fr-FR");
+}
+async function getContactPresence() {
+  if (!client || !currentUser) return new Map();
+  const {data} = await client.rpc("chat_contact_presence");
+  return new Map((data || []).map(p => [p.request_id,p]));
+}
+async function refreshThreadPresence() {
+  const id = activeThread;
+  if (!id) { activityLine.textContent = ""; return; }
+  const p = await getContactPresence();
+  if (activeThread === id) activityLine.textContent = presenceLabel(p.get(id));
+}
+async function pingPresence() {
+  if (!client || !currentUser || presenceBusy || document.visibilityState !== "visible") return;
+  const id = activeThread;
+  const typing = Boolean(id && Date.now() < typingUntil && messageBody.value.trim());
+  presenceBusy = true;
+  try {
+    await client.rpc("chat_presence_ping",{p_request:typing ? id : null,p_typing:typing});
+    lastTypingRequest = typing ? id : null;
+  } finally { presenceBusy = false; }
+}
+messageBody.addEventListener("input",() => {
+  typingUntil = Date.now() + 4000;
+  if (!lastTypingRequest && activeThread) void pingPresence();
+});
+sendForm.addEventListener("submit",() => { typingUntil = 0; });
+setInterval(() => { void pingPresence(); }, 3000);
+document.addEventListener("visibilitychange",() => {
+  if (document.visibilityState === "visible") { void pingPresence(); void refreshThreadPresence(); }
+});
