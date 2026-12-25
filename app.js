@@ -260,11 +260,13 @@ const messages = document.getElementById("messages");
 const sendForm = document.getElementById("send-form");
 const messageBody = document.getElementById("message-body");
 const threadStatus = document.getElementById("thread-status");
+let directReply = null;
 let activeThread = null;
 let threadVersion = 0;
 let poll = null;
 function closeThread() {
   activeThread = null;
+  directReply = null;
   ++threadVersion;
   clearInterval(poll);
   poll = null;
@@ -291,11 +293,13 @@ async function loadMessages() {
   const version = ++threadVersion;
   if (!id || !currentUser) return;
   const { data, error } = await client.from("chat_messages")
-    .select("id,sender_id,body,created_at").eq("request_id", id)
+    .select("id,sender_id,body,created_at,reply_to,edited_at,deleted_at").eq("request_id", id)
     .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(100);
   if (version !== threadVersion || activeThread !== id) return;
   if (error) { threadStatus.textContent = "Historique indisponible."; return; }
   const wasBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 40;
+  const reactions = await getReactions(false, data || []);
+  if (version !== threadVersion || activeThread !== id) return;
   const nodes = (data || []).slice().reverse().map(m => {
     const p = document.createElement("p");
     p.className = m.sender_id === currentUser.id ? "message mine" : "message";
@@ -303,6 +307,11 @@ async function loadMessages() {
     const time = document.createElement("small");
     time.textContent = new Date(m.created_at).toLocaleString("fr-FR");
     p.append(time);
+    addMessageActions(p,m,false,data || [],reactions, target => {
+      directReply = target;
+      messageBody.placeholder = "Réponse à : " + target.body.slice(0,80);
+      messageBody.focus();
+    }, () => { void loadMessages(); }, threadStatus);
     return p;
   });
   messages.replaceChildren(...nodes);
@@ -319,10 +328,12 @@ sendForm.addEventListener("submit", async event => {
   button.disabled = true;
   threadStatus.textContent = "";
   try {
-    const { error } = await client.from("chat_messages").insert({ request_id: id, sender_id: user.id, body });
+    const { error } = await client.from("chat_messages").insert({ request_id: id, sender_id: user.id, body, reply_to: directReply?.id || null });
     if (activeThread !== id || currentUser?.id !== user.id) return;
     if (error) { threadStatus.textContent = "Envoi impossible."; return; }
     messageBody.value = "";
+    directReply = null;
+    messageBody.placeholder = "";
     void loadMessages();
   } finally { button.disabled = false; }
 });
@@ -572,6 +583,7 @@ function stopSpacePoll() {
 }
 function startSpaceMessages(space) {
   stopSpacePoll();
+  let reply = null;
   const section = document.createElement("section");
   section.className = "space-messages";
   const title = document.createElement("h4");
@@ -594,10 +606,12 @@ function startSpaceMessages(space) {
   spaceDetail.append(section);
   async function refresh() {
     const version = ++spaceMessageVersion;
-    const {data,error} = await client.rpc("chat_space_history",{p_space:space.id});
+    const {data,error} = await client.rpc("chat_space_history_v2",{p_space:space.id});
     if (version !== spaceMessageVersion || selectedSpace !== space.id) return;
     if (error) { status.textContent = "Messages indisponibles."; return; }
     const atBottom = history.scrollHeight - history.scrollTop - history.clientHeight < 40;
+    const reactions = await getReactions(true, data || []);
+    if (version !== spaceMessageVersion || selectedSpace !== space.id) return;
     const nodes = (data || []).map(m => {
       const row = document.createElement("article");
       row.className = m.sender_id === currentUser?.id ? "message mine" : "message";
@@ -618,6 +632,11 @@ function startSpaceMessages(space) {
           }
         } catch {}
       }
+      addMessageActions(row,m,true,data || [],reactions,target => {
+        reply = target;
+        input.placeholder = "Réponse à : " + target.body.slice(0,80);
+        input.focus();
+      }, () => { void refresh(); }, status);
       return row;
     });
     history.replaceChildren(...nodes);
@@ -632,11 +651,11 @@ function startSpaceMessages(space) {
     const body = input.value.trim(), user = currentUser;
     if (!body || !user || selectedSpace !== space.id) return;
     send.disabled = true;
-    const {error} = await client.from("chat_space_messages").insert({space_id:space.id,sender_id:user.id,body});
+    const {error} = await client.from("chat_space_messages").insert({space_id:space.id,sender_id:user.id,body,reply_to:reply?.id || null});
     send.disabled = false;
     if (selectedSpace !== space.id) return;
     if (error) { status.textContent = "Envoi impossible."; return; }
-    input.value = ""; status.textContent = "";
+    input.value = ""; input.placeholder = ""; reply = null; status.textContent = "";
     void refresh();
   });
   void refresh();
@@ -717,4 +736,55 @@ async function loadSpaceInvitations(container) {
     }
     container.append(row);
   }
+}
+
+async function getReactions(space, rows) {
+  if (!rows.length) return [];
+  const {data} = await client.rpc("chat_reaction_list",{p_space:space,p_ids:rows.map(m => m.id)});
+  return data || [];
+}
+function addMessageActions(row,m,space,rows,reactions,onReply,refresh,status) {
+  if (m.deleted_at) return;
+  if (m.reply_to) {
+    const quote = document.createElement("small");
+    const original = rows.find(x => x.id === m.reply_to);
+    quote.textContent = "↪ " + (original ? original.body.slice(0,100) : "Message précédent");
+    row.prepend(quote);
+  }
+  if (m.edited_at) {
+    const edited = document.createElement("small"); edited.textContent = "Modifié"; row.append(edited);
+  }
+  const actions = document.createElement("div");
+  actions.className = "message-actions";
+  const button = (label,fn) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    b.addEventListener("click",fn); actions.append(b); return b;
+  };
+  button("Répondre",() => onReply(m));
+  for (const emoji of ["👍","❤️","😂","🎉","😮","😢"]) {
+    const reaction = reactions.find(x => x.message_id === m.id && x.emoji === emoji);
+    const b = button(emoji + (reaction ? " " + reaction.total : ""),async () => {
+      b.disabled = true;
+      const {data,error} = await client.rpc("chat_toggle_reaction",{p_space:space,p_id:m.id,p_emoji:emoji});
+      if (error || !data) status.textContent = "Réaction impossible.";
+      b.disabled = false; refresh();
+    });
+    b.setAttribute("aria-pressed",String(Boolean(reaction?.mine)));
+  }
+  if (m.sender_id === currentUser?.id) {
+    button("Modifier",async () => {
+      const body = window.prompt("Modifier ton message",m.body);
+      if (body === null || !body.trim() || body.trim().length > 4000) return;
+      const {data,error} = await client.rpc("chat_message_action",{p_space:space,p_id:m.id,p_body:body,p_delete:false});
+      if (error || !data) status.textContent = "Modification impossible.";
+      else refresh();
+    });
+    button("Supprimer",async () => {
+      if (!window.confirm("Supprimer ce message ?")) return;
+      const {data,error} = await client.rpc("chat_message_action",{p_space:space,p_id:m.id,p_body:null,p_delete:true});
+      if (error || !data) status.textContent = "Suppression impossible.";
+      else refresh();
+    });
+  }
+  row.append(actions);
 }
